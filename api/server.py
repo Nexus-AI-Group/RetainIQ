@@ -22,6 +22,7 @@ Usage:
   uvicorn api.server:app --reload --port 8000
 """
 
+import hmac
 import os
 import certifi
 from pathlib import Path
@@ -48,13 +49,14 @@ app.add_middleware(
 )
 
 # ---------------------------------------------------------------------------
-# Demo credentials
+# Demo accounts — passwords come from environment variables (config.env or
+# the hosting platform). An account whose variable is unset cannot log in.
 # dept must match _infer_dept() output below
 # ---------------------------------------------------------------------------
-USERS: dict[str, dict] = {
-    "hr_admin": {"password": "hr2026",  "role": "hr",      "dept": None},
-    "mgr_lead": {"password": "mgr2026", "role": "manager", "dept": "Sales"},
-    "mgr_eng":  {"password": "mgr2026", "role": "manager", "dept": "Engineering"},
+_ACCOUNTS: dict[str, dict] = {
+    "hr_admin": {"password_env": "HR_ADMIN_PASSWORD", "role": "hr",      "dept": None},
+    "mgr_lead": {"password_env": "MGR_LEAD_PASSWORD", "role": "manager", "dept": "Sales"},
+    "mgr_eng":  {"password_env": "MGR_ENG_PASSWORD",  "role": "manager", "dept": "Engineering"},
 }
 
 EMPLOYEE_LIMIT = 199   # total employees shown across the platform
@@ -302,8 +304,9 @@ class LoginRequest(BaseModel):
 
 @app.post("/api/login")
 def login(body: LoginRequest):
-    user = USERS.get(body.username)
-    if not user or user["password"] != body.password:
+    user = _ACCOUNTS.get(body.username)
+    expected = os.getenv(user["password_env"]) if user else None
+    if not expected or not hmac.compare_digest(expected.encode(), body.password.encode()):
         raise HTTPException(status_code=401, detail="Incorrect username or password.")
     return {"role": user["role"], "dept": user.get("dept"), "username": body.username}
 
